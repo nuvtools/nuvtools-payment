@@ -26,6 +26,20 @@ public interface IPaymentCustomerClient
         CancellationToken cancellationToken = default);
 
     /// <summary>
+    /// Changes the customer's e-mail and name, which is where the provider sends receipts and what it
+    /// prints on them from the next document on; documents already issued keep what they were issued with.
+    /// </summary>
+    /// <param name="customerId">The customer to change.</param>
+    /// <param name="email">Where the provider sends receipts from now on.</param>
+    /// <param name="name">The customer's name as it should appear on them.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<IResult> UpdateCustomerAsync(
+        string customerId,
+        string email,
+        string? name,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
     /// Deletes the customer at the provider, for a payer who no longer pays there: its saved payment
     /// methods go with it, and the provider cancels any subscription it still had. The provider keeps
     /// the charges and invoices the law requires it to.

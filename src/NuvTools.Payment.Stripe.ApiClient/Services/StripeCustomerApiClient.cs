@@ -28,6 +28,17 @@ public class StripeCustomerApiClient(
             await _customers.DeleteAsync(customerId, cancellationToken: cancellationToken);
         });
 
+    public Task<IResult> UpdateCustomerAsync(
+        string customerId, string email, string? name, CancellationToken cancellationToken = default) =>
+        StripeCall.RunAsync(logger, nameof(UpdateCustomerAsync), async () =>
+        {
+            await _customers.UpdateAsync(customerId, new CustomerUpdateOptions
+            {
+                Email = email,
+                Name = name
+            }, cancellationToken: cancellationToken);
+        });
+
     public Task<IResult<string>> CreateCustomerAsync(
         string email, string? name, IDictionary<string, string>? metadata = null, CancellationToken cancellationToken = default) =>
         StripeCall.RunAsync(logger, nameof(CreateCustomerAsync), async () =>

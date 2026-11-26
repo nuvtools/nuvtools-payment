@@ -30,4 +30,22 @@ public class StripeCustomerApiClientTests
         Assert.False(refused.Succeeded);
         Assert.Contains("No such customer", refused.Messages[0].Title);
     }
+
+    [Fact]
+    public async Task UpdatingACustomer_SendsTheNewEmailAndName()
+    {
+        var (client, stub) = Create(new StubStripeHandler()
+            .Answer("/v1/customers/cus_1", """{"id":"cus_1","object":"customer","email":"new@nuvtools.test","name":"New name"}"""));
+
+        var updated = await client.UpdateCustomerAsync("cus_1", "new@nuvtools.test", "New name");
+
+        Assert.True(updated.Succeeded);
+        Assert.Equal(HttpMethod.Post, stub.Requests[0].Method);
+        Assert.Equal("/v1/customers/cus_1", stub.Requests[0].Path);
+
+        var form = Uri.UnescapeDataString(stub.Requests[0].Body!);
+
+        Assert.Contains("email=new@nuvtools.test", form);
+        Assert.Contains("name=New+name", form.Replace(" ", "+"));
+    }
 }

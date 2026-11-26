@@ -16,7 +16,7 @@ public static class DependencyInjection
 
     /// <summary>
     /// Binds the <c>Stripe</c> configuration section and registers Stripe behind the
-    /// <c>NuvTools.Payment</c> contracts — the customer, payee account, charge, refund, subscription
+    /// <c>NuvTools.Payment</c> contracts — the customer, payee account, charge, refund, subscription, price
     /// and webhook clients.
     /// </summary>
     /// <remarks>
@@ -59,6 +59,7 @@ public static class DependencyInjection
         services.AddScoped<IPaymentRefundClient, StripeRefundApiClient>();
         services.AddScoped<IPaymentSubscriptionClient, StripeSubscriptionApiClient>();
         services.AddScoped<IPaymentInvoiceClient, StripeInvoiceApiClient>();
+        services.AddScoped<IPaymentPriceClient, StripePriceApiClient>();
         services.AddSingleton<IPaymentWebhookVerifier, StripeWebhookVerifier>();
 
         return services;
