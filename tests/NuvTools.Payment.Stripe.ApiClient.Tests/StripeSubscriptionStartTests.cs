@@ -16,7 +16,11 @@ public class StripeSubscriptionStartTests
             NullLogger<StripeSubscriptionApiClient>.Instance);
 
     private static string Subscription(string status, string intentStatus) =>
-        """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"STATUS","cancel_at_period_end":false,"metadata":{},"items":{"object":"list","data":[]},"latest_invoice":{"id":"in_1","object":"invoice","confirmation_secret":{"client_secret":"pi_1_secret_x","type":"payment_intent"},"payments":{"object":"list","data":[{"id":"inpay_1","object":"invoice_payment","payment":{"type":"payment_intent","payment_intent":{"id":"pi_1","object":"payment_intent","status":"INTENT","client_secret":"pi_1_secret_x","last_payment_error":{"message":"Your card was declined."}}}}]}}}""".Replace("STATUS", status).Replace("INTENT", intentStatus);
+        // As Stripe answers with latest_invoice.payments expanded: the payment intent is its id only.
+        """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"STATUS","cancel_at_period_end":false,"metadata":{},"items":{"object":"list","data":[]},"latest_invoice":{"id":"in_1","object":"invoice","confirmation_secret":{"client_secret":"pi_1_secret_x","type":"payment_intent"},"payments":{"object":"list","data":[{"id":"inpay_1","object":"invoice_payment","payment":{"type":"payment_intent","payment_intent":"pi_1"}}]}}}""".Replace("STATUS", status);
+
+    private static string Intent(string intentStatus) =>
+        """{"id":"pi_1","object":"payment_intent","status":"INTENT","client_secret":"pi_1_secret_x","last_payment_error":{"message":"Your card was declined."}}""".Replace("INTENT", intentStatus);
 
     private static readonly SubscriptionRequest Request = new("cus_1", "clinuv_pro_monthly", "pm_1",
         new Dictionary<string, string> { ["billing_account_id"] = "ba_1" }, "sub:ba_1:clinuv");
@@ -29,7 +33,8 @@ public class StripeSubscriptionStartTests
     {
         var stub = new StubStripeHandler()
             .Answer("/v1/prices", Price)
-            .Answer("/v1/subscriptions", Subscription(status, intentStatus));
+            .Answer("/v1/subscriptions", Subscription(status, intentStatus))
+            .Answer("/v1/payment_intents/pi_1", Intent(intentStatus));
 
         var result = await Create(stub).CreateSubscriptionAsync(Request);
 
@@ -43,6 +48,10 @@ public class StripeSubscriptionStartTests
         Assert.Contains("default_payment_method=pm_1", form);
         Assert.Contains("items[0][price]=price_123", form);
         Assert.Contains("metadata[billing_account_id]=ba_1", form);
+
+        // Stripe refuses an expansion deeper than four levels.
+        foreach (var expansion in form.Split('&').Where(p => p.StartsWith("expand[", StringComparison.Ordinal)).Select(p => p[(p.IndexOf('=') + 1)..]))
+            Assert.True(expansion.Split('.').Length <= 4, expansion);
     }
 
     [Fact]

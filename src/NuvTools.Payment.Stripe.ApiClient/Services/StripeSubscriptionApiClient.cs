@@ -21,6 +21,7 @@ public class StripeSubscriptionApiClient(
     private readonly PriceService _prices = new(client);
     private readonly SubscriptionService _subscriptions = new(client);
     private readonly SubscriptionItemService _subscriptionItems = new(client);
+    private readonly PaymentIntentService _paymentIntents = new(client);
     private readonly global::Stripe.Checkout.SessionService _checkoutSessions = new(client);
     private readonly global::Stripe.BillingPortal.SessionService _portalSessions = new(client);
 
@@ -114,16 +115,18 @@ public class StripeSubscriptionApiClient(
                 // The first invoice is charged now. A refusal or a card asking for its owner leaves the
                 // subscription incomplete rather than failing the call, so the page can finish it.
                 PaymentBehavior = "allow_incomplete",
+                // Stripe expands at most four levels, so the invoice's payments come with the payment
+                // intent's id only; FirstPaymentOfAsync reads the intent itself when it matters.
                 Expand =
                 [
                     "latest_invoice.confirmation_secret",
-                    "latest_invoice.payments.data.payment.payment_intent"
+                    "latest_invoice.payments"
                 ]
             },
             string.IsNullOrWhiteSpace(request.IdempotencyKey) ? null : new RequestOptions { IdempotencyKey = request.IdempotencyKey },
             cancellationToken);
 
-            return FirstPaymentOf(subscription);
+            return await FirstPaymentOfAsync(subscription, cancellationToken);
         });
     }
 
@@ -151,7 +154,7 @@ public class StripeSubscriptionApiClient(
     /// pay); an incomplete one is waiting on its payment intent, which says whether the card refused or
     /// wants its owner.
     /// </summary>
-    private static PaymentSubscriptionStartDTO FirstPaymentOf(Subscription subscription)
+    private async Task<PaymentSubscriptionStartDTO> FirstPaymentOfAsync(Subscription subscription, CancellationToken cancellationToken)
     {
         var described = Describe(subscription);
 
@@ -159,7 +162,11 @@ public class StripeSubscriptionApiClient(
             return new PaymentSubscriptionStartDTO(described, PaymentStatusType.Succeeded, null, null);
 
         var invoice = subscription.LatestInvoice;
-        var intent = invoice?.Payments?.Data?.Select(e => e.Payment?.PaymentIntent).FirstOrDefault(e => e is not null);
+        var intentId = invoice?.Payments?.Data?.Select(e => e.Payment?.PaymentIntentId).FirstOrDefault(e => !string.IsNullOrEmpty(e));
+
+        var intent = string.IsNullOrEmpty(intentId)
+            ? null
+            : await _paymentIntents.GetAsync(intentId, cancellationToken: cancellationToken);
 
         if (intent?.Status == "requires_action")
             return new PaymentSubscriptionStartDTO(described, PaymentStatusType.RequiresAction,
