@@ -36,6 +36,6 @@ jobs:
       project: src/NuvTools.Payment.Omie.ApiClient/NuvTools.Payment.Omie.ApiClient.csproj
       package-id: NuvTools.Payment.Omie.ApiClient
       tag-prefix: omie-v
-      target-frameworks: "net10.0"
+      target-frameworks: "net10.0 net11.0"
       push: ${{ inputs.push == true }}
     secrets: inherit

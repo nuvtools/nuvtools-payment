@@ -36,6 +36,6 @@ jobs:
       project: src/NuvTools.Payment.Sicoob.ApiClient/NuvTools.Payment.Sicoob.ApiClient.csproj
       package-id: NuvTools.Payment.Sicoob.ApiClient
       tag-prefix: sicoob-v
-      target-frameworks: "net10.0"
+      target-frameworks: "net10.0 net11.0"
       push: ${{ inputs.push == true }}
     secrets: inherit

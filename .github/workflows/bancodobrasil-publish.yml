@@ -36,6 +36,6 @@ jobs:
       project: src/NuvTools.Payment.BancoDoBrasil.ApiClient/NuvTools.Payment.BancoDoBrasil.ApiClient.csproj
       package-id: NuvTools.Payment.BancoDoBrasil.ApiClient
       tag-prefix: bancodobrasil-v
-      target-frameworks: "net10.0"
+      target-frameworks: "net10.0 net11.0"
       push: ${{ inputs.push == true }}
     secrets: inherit

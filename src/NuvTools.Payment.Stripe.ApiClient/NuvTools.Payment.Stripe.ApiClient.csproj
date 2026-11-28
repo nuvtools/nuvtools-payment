@@ -1,13 +1,13 @@
 <Project Sdk="Microsoft.NET.Sdk">
 
   <PropertyGroup>
-	  <TargetFramework>net10.0</TargetFramework>
+	  <TargetFrameworks>net10.0;net11.0</TargetFrameworks>
 	  <GeneratePackageOnBuild>true</GeneratePackageOnBuild>
 	  <Authors>Nuv Tools</Authors>
 	  <Copyright>Copyright © 2026 Nuv Tools</Copyright>
 	  <PackageProjectUrl>https://nuvtools.com</PackageProjectUrl>
 	  <Description>Typed client for Stripe, covering customers and saved payment methods, Connect onboarding (hosted, embedded, or the application's own form through Stripe.js tokens), separate charges and transfers, and webhook signature verification. Wraps the official Stripe.net SDK and returns NuvTools.Common ResultWrapper results.</Description>
-	  <Version>10.8.1</Version>
+	  <Version>11.0.0</Version>
 	  <GenerateDocumentationFile>True</GenerateDocumentationFile>
 	  <EnforceCodeStyleInBuild>True</EnforceCodeStyleInBuild>
 	  <PackageIcon>icon.png</PackageIcon>
@@ -69,10 +69,12 @@
          siblings. That helper is for hand-rolled typed clients; Stripe's SDK retries on its own, and
          it is the one that re-sends a request's idempotency key when it does — which a generic retry
          handler in front of it would not guarantee for a call that moves money. -->
-    <PackageReference Include="Stripe.net" Version="53.0.0" />
-    <PackageReference Include="NuvTools.Common" Version="10.0.12" />
-    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.13" />
-    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.13" />
+    <PackageReference Include="Stripe.net" Version="53.2.0" />
+    <PackageReference Include="NuvTools.Common" Version="11.0.0" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Microsoft.Extensions.Http" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="10.0.15" Condition="'$(TargetFramework)' == 'net10.0'" />
+    <PackageReference Include="Microsoft.Extensions.Configuration.Binder" Version="11.0.0" Condition="'$(TargetFramework)' == 'net11.0'" />
   </ItemGroup>
 
 </Project>

@@ -6,11 +6,11 @@ Payment abstraction library and API clients for Brazilian financial services. Pa
 
 | Project | Target | Description |
 |---------|--------|-------------|
-| **NuvTools.Payment** | net8.0, net9.0, net10.0 | Core payment abstractions: the card, payee, charge, refund and webhook contracts a card provider implements, their DTOs, and the shared HttpClient infrastructure. |
-| **NuvTools.Payment.BancoDoBrasil.ApiClient** | net10.0 | API client for Banco do Brasil bank slip payment services. |
-| **NuvTools.Payment.Sicoob.ApiClient** | net10.0 | API client for Sicoob bank slip services. |
-| **NuvTools.Payment.Omie.ApiClient** | net10.0 | API client for Omie ERP: service orders, accounts receivable, and bank slip (boleto) generation. |
-| **NuvTools.Payment.Stripe.ApiClient** | net10.0 | Stripe's implementation of the `NuvTools.Payment` contracts: customers and saved payment methods, Connect onboarding, separate charges and transfers, refunds, and webhook signature verification. |
+| **NuvTools.Payment** | net8.0, net9.0, net10.0, net11.0 | Core payment abstractions: the card, payee, charge, refund and webhook contracts a card provider implements, their DTOs, and the shared HttpClient infrastructure. |
+| **NuvTools.Payment.BancoDoBrasil.ApiClient** | net10.0, net11.0 | API client for Banco do Brasil bank slip payment services. |
+| **NuvTools.Payment.Sicoob.ApiClient** | net10.0, net11.0 | API client for Sicoob bank slip services. |
+| **NuvTools.Payment.Omie.ApiClient** | net10.0, net11.0 | API client for Omie ERP: service orders, accounts receivable, and bank slip (boleto) generation. |
+| **NuvTools.Payment.Stripe.ApiClient** | net10.0, net11.0 | Stripe's implementation of the `NuvTools.Payment` contracts: customers and saved payment methods, Connect onboarding, separate charges and transfers, refunds, and webhook signature verification. |
 
 ## NuvTools.Payment — the card-provider contracts
 
@@ -239,6 +239,8 @@ The bank-slip and ERP clients expose their own contracts (`ISicoobBankSlipApiCli
 ```bash
 dotnet build NuvTools.Payment.slnx
 ```
+
+Building requires the .NET 11 SDK. Each target framework references the .NET platform packages (`Microsoft.Extensions.*`) from its own .NET line (`net8.0` → 8.0.x, `net9.0` → 9.0.x, `net10.0` → 10.0.x, `net11.0` → 11.0.x). The test projects target `net10.0` and `net11.0`.
 
 ## Releasing
 
