@@ -72,6 +72,23 @@ public interface IPaymentSubscriptionClient
         string subscriptionId,
         CancellationToken cancellationToken = default);
 
+    /// <summary>
+    /// Moves the end of a subscription's free trial, to lengthen or shorten it, and returns the
+    /// subscription as it stands afterwards.
+    /// </summary>
+    /// <remarks>
+    /// A moment that is not in the future ends the trial now: the first charge is made at once, and a
+    /// trial started without a payment method ends as the provider was told to end it. Nothing is
+    /// prorated, as a trial charges nothing.
+    /// </remarks>
+    /// <param name="subscriptionId">The provider's identifier for it.</param>
+    /// <param name="trialEndUtc">When the trial ends.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    Task<IResult<PaymentSubscriptionDTO>> SetTrialEndAsync(
+        string subscriptionId,
+        DateTimeOffset trialEndUtc,
+        CancellationToken cancellationToken = default);
+
     /// <summary>A subscription as the provider holds it now.</summary>
     /// <param name="subscriptionId">The provider's identifier for it.</param>
     /// <param name="cancellationToken">Cancels the call.</param>
@@ -98,5 +115,23 @@ public interface IPaymentSubscriptionClient
         string priceLookupKey,
         long quantity,
         string? idempotencyKey = null,
+        CancellationToken cancellationToken = default);
+
+    /// <summary>
+    /// Moves a subscription from a price that <see cref="IPaymentPriceClient.ReplacePriceAsync"/> retired
+    /// to the price that holds its lookup key now.
+    /// </summary>
+    /// <remarks>
+    /// Nothing is prorated: the period already running stays as it was charged and the next invoice uses
+    /// the new price; a trial ends on it. A subscription that carries no retired price of that key is
+    /// left alone, so the call can be repeated.
+    /// </remarks>
+    /// <param name="subscriptionId">The provider's identifier for the subscription.</param>
+    /// <param name="priceLookupKey">The lookup key whose price was replaced.</param>
+    /// <param name="cancellationToken">Cancels the call.</param>
+    /// <returns>Whether the subscription was on a retired price and was moved.</returns>
+    Task<IResult<bool>> MoveToCurrentPriceAsync(
+        string subscriptionId,
+        string priceLookupKey,
         CancellationToken cancellationToken = default);
 }

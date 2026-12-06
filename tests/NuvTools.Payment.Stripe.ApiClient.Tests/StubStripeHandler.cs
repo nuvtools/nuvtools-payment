@@ -9,13 +9,20 @@ namespace NuvTools.Payment.Stripe.ApiClient.Tests;
 /// </summary>
 internal sealed class StubStripeHandler : HttpMessageHandler
 {
-    private readonly List<(string PathPrefix, HttpStatusCode Status, string Body)> _routes = [];
+    private readonly List<(HttpMethod? Method, string PathPrefix, HttpStatusCode Status, string Body)> _routes = [];
 
     public List<(HttpMethod Method, string Path, string? Body)> Requests { get; } = [];
 
     public StubStripeHandler Answer(string pathPrefix, string body, HttpStatusCode status = HttpStatusCode.OK)
     {
-        _routes.Add((pathPrefix, status, body));
+        _routes.Add((null, pathPrefix, status, body));
+        return this;
+    }
+
+    /// <summary>An answer for one method only, where a path is both read and written.</summary>
+    public StubStripeHandler Answer(HttpMethod method, string pathPrefix, string body)
+    {
+        _routes.Add((method, pathPrefix, HttpStatusCode.OK, body));
         return this;
     }
 
@@ -26,7 +33,7 @@ internal sealed class StubStripeHandler : HttpMessageHandler
 
         Requests.Add((request.Method, path, body));
 
-        var route = _routes.FirstOrDefault(r => path.StartsWith(r.PathPrefix, StringComparison.Ordinal));
+        var route = _routes.FirstOrDefault(r => (r.Method is null || r.Method == request.Method) && path.StartsWith(r.PathPrefix, StringComparison.Ordinal));
 
         return route.Body is null
             ? new HttpResponseMessage(HttpStatusCode.NotFound)

@@ -55,6 +55,92 @@ public class StripeSubscriptionStartTests
     }
 
     [Fact]
+    public async Task ATrial_StartsWithoutAPaymentMethod_AndIsCancelledIfItEndsWithoutOne()
+    {
+        var stub = new StubStripeHandler()
+            .Answer("/v1/prices", Price)
+            .Answer("/v1/subscriptions", Subscription("trialing", "succeeded"));
+
+        var result = await Create(stub).CreateSubscriptionAsync(new SubscriptionRequest("cus_1", "clinuv_pro_monthly", TrialDays: 14));
+
+        Assert.True(result.Succeeded);
+        Assert.Equal(PaymentStatusType.Succeeded, result.Data!.FirstPayment);
+        Assert.Equal(PaymentSubscriptionStatusType.Trialing, result.Data.Subscription.Status);
+
+        var form = Uri.UnescapeDataString(stub.Requests.Single(r => r.Path == "/v1/subscriptions").Body!);
+
+        Assert.Contains("trial_period_days=14", form);
+        Assert.Contains("trial_settings[end_behavior][missing_payment_method]=cancel", form);
+        Assert.DoesNotContain("default_payment_method", form);
+    }
+
+    [Fact]
+    public async Task WithoutATrial_NothingAboutOneIsSent()
+    {
+        var stub = new StubStripeHandler()
+            .Answer("/v1/prices", Price)
+            .Answer("/v1/subscriptions", Subscription("active", "succeeded"));
+
+        await Create(stub).CreateSubscriptionAsync(Request);
+
+        Assert.DoesNotContain("trial", stub.Requests.Single(r => r.Path == "/v1/subscriptions").Body!);
+    }
+
+    [Fact]
+    public async Task MovingATrialsEnd_SendsTheMoment_AndAPastOneEndsItNow()
+    {
+        var stub = new StubStripeHandler()
+            .Answer("/v1/subscriptions/sub_1", """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"trialing","cancel_at_period_end":false,"metadata":{},"items":{"object":"list","data":[]}}""");
+        var client = Create(stub);
+        var later = DateTimeOffset.UtcNow.AddDays(30);
+
+        var moved = await client.SetTrialEndAsync("sub_1", later);
+        await client.SetTrialEndAsync("sub_1", DateTimeOffset.UtcNow.AddDays(-1));
+
+        Assert.True(moved.Succeeded);
+        Assert.Contains($"trial_end={later.ToUnixTimeSeconds()}", stub.Requests[0].Body);
+        Assert.Contains("proration_behavior=none", stub.Requests[0].Body);
+        Assert.Contains("trial_end=now", stub.Requests[1].Body);
+    }
+
+    [Fact]
+    public async Task ASubscriptionOnAReplacedPrice_IsReportedUnderItsKey_AndMovedWithNoProration()
+    {
+        const string onOldPrice = """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"active","cancel_at_period_end":false,"metadata":{},"items":{"object":"list","data":[{"id":"si_1","object":"subscription_item","quantity":1,"price":{"id":"price_old","object":"price","currency":"brl","metadata":{"replaced_lookup_key":"clinuv_pro_monthly"}}},{"id":"si_2","object":"subscription_item","quantity":3,"price":{"id":"price_other","object":"price","currency":"brl","metadata":{}}}]}}""";
+
+        var stub = new StubStripeHandler()
+            .Answer("/v1/prices", Price)
+            .Answer("/v1/subscription_items/si_1", """{"id":"si_1","object":"subscription_item"}""")
+            .Answer("/v1/subscriptions/sub_1", onOldPrice);
+        var client = Create(stub);
+
+        var read = await client.GetSubscriptionAsync("sub_1");
+        var moved = await client.MoveToCurrentPriceAsync("sub_1", "clinuv_pro_monthly");
+
+        Assert.Equal("clinuv_pro_monthly", read.Data!.PriceLookupKey);
+        Assert.True(moved.Succeeded);
+        Assert.True(moved.Data);
+
+        var update = Uri.UnescapeDataString(stub.Requests.Single(r => r.Path.StartsWith("/v1/subscription_items", StringComparison.Ordinal)).Body!);
+
+        Assert.Contains("price=price_123", update);
+        Assert.Contains("proration_behavior=none", update);
+    }
+
+    [Fact]
+    public async Task ASubscriptionAlreadyOnTheCurrentPrice_IsLeftAlone()
+    {
+        var stub = new StubStripeHandler()
+            .Answer("/v1/subscriptions/sub_1", """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"active","cancel_at_period_end":false,"metadata":{},"items":{"object":"list","data":[{"id":"si_1","object":"subscription_item","quantity":1,"price":{"id":"price_123","object":"price","currency":"brl","lookup_key":"clinuv_pro_monthly"}}]}}""");
+
+        var moved = await Create(stub).MoveToCurrentPriceAsync("sub_1", "clinuv_pro_monthly");
+
+        Assert.True(moved.Succeeded);
+        Assert.False(moved.Data);
+        Assert.Single(stub.Requests);
+    }
+
+    [Fact]
     public async Task Cancelling_EndsAtThePeriodEnd_AndResumingUndoesIt()
     {
         var stub = new StubStripeHandler()

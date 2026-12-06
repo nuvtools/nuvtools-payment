@@ -71,5 +71,11 @@ public enum PaymentEventType
     CreditNoteIssued = 15,
 
     /// <summary>A saved payment method was removed from its customer.</summary>
-    PaymentMethodRemoved = 16
+    PaymentMethodRemoved = 16,
+
+    /// <summary>
+    /// A subscription's free trial ends in a few days. Sent ahead of the end, so the customer can be
+    /// asked for a payment method while there is still time to add one.
+    /// </summary>
+    SubscriptionTrialEnding = 17
 }

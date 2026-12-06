@@ -36,6 +36,7 @@ public class StripeSubscriptionEventTests
     [InlineData("customer.subscription.created", PaymentEventType.SubscriptionChanged)]
     [InlineData("customer.subscription.updated", PaymentEventType.SubscriptionChanged)]
     [InlineData("customer.subscription.deleted", PaymentEventType.SubscriptionEnded)]
+    [InlineData("customer.subscription.trial_will_end", PaymentEventType.SubscriptionTrialEnding)]
     public void ASubscriptionEvent_NamesItsSubscriptionAndCustomer(string stripeType, PaymentEventType expected)
     {
         var payload = Event(stripeType, """{"id":"sub_1","object":"subscription","customer":"cus_1","status":"active"}""");

@@ -23,9 +23,9 @@ capabilities, and they are declared here so that the application layer never ref
 | `IPayeeAccountClient` | An account the platform can pay, and the onboarding that makes it payable — the provider's screens, or the application's own form sending tokens |
 | `IPaymentChargeClient` | Charging a customer, and transferring to a payee — two calls, never one destination charge |
 | `IPaymentRefundClient` | Giving money back, in whole or in part. Its own contract because refunding is not the inverse of charging: it names a payment rather than a customer, and a caller that may charge is not automatically one that may refund |
-| `IPaymentSubscriptionClient` | Recurring billing run by the provider: a subscription to a price found by its lookup key, started from a saved card (or a hosted checkout), cancelled at the period end or resumed, and read as it stands now |
+| `IPaymentSubscriptionClient` | Recurring billing run by the provider: a subscription to a price found by its lookup key, started from a saved card (or a hosted checkout), or as a free trial that needs no card and whose end can be moved, cancelled at the period end or resumed, and read as it stands now |
 | `IPaymentInvoiceClient` | Invoices kept by the provider — its subscriptions' and the ones the caller issues for usage it measured — listed, paid again, credited back, and their PDFs fetched server side |
-| `IPaymentPriceClient` | The provider's prices read by their lookup keys — amount, currency and interval — so a catalogue can show what a plan costs before it is bought |
+| `IPaymentPriceClient` | The provider's prices read by their lookup keys — amount, currency and interval — so a catalogue can show what a plan costs before it is bought; and a key given a new amount (`ReplacePriceAsync`): a new price takes the key and the old one is retired, after which `IPaymentSubscriptionClient.MoveToCurrentPriceAsync` moves each running subscription to it with no proration |
 | `IPaymentWebhookVerifier` | The signature check, and the payload read into the fields a caller acts on |
 
 Amounts are always in the currency's **minor units**; `PaymentMoney` converts, rounding once.
@@ -72,7 +72,9 @@ Stripe's implementation of those contracts, over the official `Stripe.net` SDK.
 - Caller-supplied idempotency keys on every money-moving call
 - **Subscriptions** on Stripe Billing, the price found by its lookup key: started from a saved card
   (`payment_behavior=allow_incomplete`; a card asking for 3-D Secure returns the client secret the
-  caller's page confirms with), or through Checkout; cancelled at the period end and resumed; the
+  caller's page confirms with), or through Checkout; started as a free trial with no payment method
+  (`trial_period_days`, cancelled if it ends without one) whose end `SetTrialEndAsync` moves, with
+  `customer.subscription.trial_will_end` read as `SubscriptionTrialEnding`; cancelled at the period end and resumed; the
   customer portal; the subscription read with its status, price key and period
 - **Invoices** on Stripe Invoicing: one issued for the caller's own lines in keyed steps (draft, items,
   finalization, one charge), so a repeat after a failure part-way issues nothing twice; a refused first

@@ -38,6 +38,7 @@ internal static class StripeEventReader
     public const string SubscriptionCreated = "customer.subscription.created";
     public const string SubscriptionUpdated = "customer.subscription.updated";
     public const string SubscriptionDeleted = "customer.subscription.deleted";
+    public const string SubscriptionTrialWillEnd = "customer.subscription.trial_will_end";
     public const string InvoicePaid = "invoice.paid";
     public const string InvoicePaymentFailed = "invoice.payment_failed";
     public const string InvoiceFinalized = "invoice.finalized";
@@ -85,6 +86,7 @@ internal static class StripeEventReader
         CheckoutSessionCompleted => PaymentEventType.CheckoutCompleted,
         SubscriptionCreated or SubscriptionUpdated => PaymentEventType.SubscriptionChanged,
         SubscriptionDeleted => PaymentEventType.SubscriptionEnded,
+        SubscriptionTrialWillEnd => PaymentEventType.SubscriptionTrialEnding,
         InvoicePaid => PaymentEventType.InvoicePaid,
         InvoicePaymentFailed => PaymentEventType.InvoicePaymentFailed,
         InvoiceFinalized => PaymentEventType.InvoiceFinalized,
@@ -107,7 +109,8 @@ internal static class StripeEventReader
     /// </remarks>
     private static string? SubscriptionIdOf(PaymentEventType type, string? objectId, string payload) => type switch
     {
-        PaymentEventType.SubscriptionChanged or PaymentEventType.SubscriptionEnded => objectId,
+        PaymentEventType.SubscriptionChanged or PaymentEventType.SubscriptionEnded
+            or PaymentEventType.SubscriptionTrialEnding => objectId,
         PaymentEventType.CheckoutCompleted => Value(payload, "subscription"),
         PaymentEventType.InvoicePaid or PaymentEventType.InvoicePaymentFailed or PaymentEventType.InvoiceFinalized
             or PaymentEventType.InvoicePaymentActionRequired or PaymentEventType.InvoiceVoided

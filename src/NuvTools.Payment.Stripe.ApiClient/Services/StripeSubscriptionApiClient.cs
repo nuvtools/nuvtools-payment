@@ -103,6 +103,8 @@ public class StripeSubscriptionApiClient(
         if (!found.Succeeded || found.Data is not { } price)
             return Result<PaymentSubscriptionStartDTO>.Fail(found.Messages);
 
+        var trial = request.TrialDays is > 0;
+
         return await StripeCall.RunAsync(logger, nameof(CreateSubscriptionAsync), async () =>
         {
             var subscription = await _subscriptions.CreateAsync(new SubscriptionCreateOptions
@@ -111,6 +113,16 @@ public class StripeSubscriptionApiClient(
                 Items = [new SubscriptionItemOptions { Price = price.Id, Quantity = 1 }],
                 DefaultPaymentMethod = request.PaymentMethodId,
                 Metadata = request.Metadata?.ToDictionary(e => e.Key, e => e.Value),
+
+                // A trial may start with no payment method at all. One that ends without any is cancelled,
+                // rather than left with an invoice nothing can pay.
+                TrialPeriodDays = trial ? request.TrialDays : null,
+                TrialSettings = trial
+                    ? new SubscriptionTrialSettingsOptions
+                    {
+                        EndBehavior = new SubscriptionTrialSettingsEndBehaviorOptions { MissingPaymentMethod = "cancel" }
+                    }
+                    : null,
 
                 // The first invoice is charged now. A refusal or a card asking for its owner leaves the
                 // subscription incomplete rather than failing the call, so the page can finish it.
@@ -148,6 +160,26 @@ public class StripeSubscriptionApiClient(
 
             return Describe(subscription);
         });
+
+    public Task<IResult<PaymentSubscriptionDTO>> SetTrialEndAsync(
+        string subscriptionId, DateTimeOffset trialEndUtc, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+
+        return StripeCall.RunAsync(logger, nameof(SetTrialEndAsync), async () =>
+        {
+            var subscription = await _subscriptions.UpdateAsync(subscriptionId,
+                new SubscriptionUpdateOptions
+                {
+                    // Stripe refuses a moment in the past; "now" is how a trial is ended at once.
+                    TrialEnd = trialEndUtc > DateTimeOffset.UtcNow ? trialEndUtc.UtcDateTime : SubscriptionTrialEnd.Now,
+                    ProrationBehavior = "none"
+                },
+                cancellationToken: cancellationToken);
+
+            return Describe(subscription);
+        });
+    }
 
     /// <summary>
     /// What became of the first invoice: an active or trialing subscription was paid (or had nothing to
@@ -198,7 +230,7 @@ public class StripeSubscriptionApiClient(
 
         if (!read.Succeeded || read.Data is not { } subscription) return Result<PaymentSubscriptionDTO>.Fail(read.Messages);
 
-        var item = subscription.Items?.Data?.FirstOrDefault(e => e.Price?.LookupKey == priceLookupKey);
+        var item = subscription.Items?.Data?.FirstOrDefault(e => StripePriceKey.Of(e.Price) == priceLookupKey);
 
         if (item is null && quantity == 0) return Result<PaymentSubscriptionDTO>.Success(Describe(subscription), string.Empty);
 
@@ -255,6 +287,55 @@ public class StripeSubscriptionApiClient(
         return await GetSubscriptionAsync(subscriptionId, cancellationToken);
     }
 
+    public async Task<IResult<bool>> MoveToCurrentPriceAsync(
+        string subscriptionId, string priceLookupKey, CancellationToken cancellationToken = default)
+    {
+        ArgumentException.ThrowIfNullOrWhiteSpace(subscriptionId);
+        ArgumentException.ThrowIfNullOrWhiteSpace(priceLookupKey);
+
+        var read = await StripeCall.RunAsync(logger, nameof(MoveToCurrentPriceAsync), async () =>
+            await _subscriptions.GetAsync(subscriptionId, cancellationToken: cancellationToken));
+
+        if (!read.Succeeded || read.Data is not { } subscription) return Result<bool>.Fail(read.Messages);
+
+        // Only a price that was replaced under this key: one that merely has no key is not ours to move.
+        var behind = subscription.Items?.Data?
+            .Where(e => e.Price is not null && string.IsNullOrEmpty(e.Price.LookupKey) && StripePriceKey.Replaced(e.Price) == priceLookupKey)
+            .ToList() ?? [];
+
+        if (behind.Count == 0) return Result<bool>.Success(false, string.Empty);
+
+        var found = await StripeCall.RunAsync(logger, nameof(MoveToCurrentPriceAsync), async () =>
+            (await _prices.ListAsync(new PriceListOptions
+            {
+                LookupKeys = [priceLookupKey],
+                Active = true,
+                Limit = 1
+            }, cancellationToken: cancellationToken)).Data);
+
+        if (!found.Succeeded || found.Data is null) return Result<bool>.Fail(found.Messages);
+
+        if (found.Data.FirstOrDefault() is not { } price)
+            return Result<bool>.FailNotFound($"No active price has the lookup key '{priceLookupKey}'.");
+
+        foreach (var item in behind)
+        {
+            var moved = await StripeCall.RunAsync(logger, nameof(MoveToCurrentPriceAsync), () =>
+                _subscriptionItems.UpdateAsync(item.Id, new SubscriptionItemUpdateOptions
+                {
+                    Price = price.Id,
+
+                    // The period running was charged at the old price and stays so; the next invoice is
+                    // the first at the new one.
+                    ProrationBehavior = "none"
+                }, cancellationToken: cancellationToken));
+
+            if (!moved.Succeeded) return Result<bool>.Fail(moved.Messages);
+        }
+
+        return Result<bool>.Success(true, string.Empty);
+    }
+
     /// <remarks>
     /// The period end is read from the subscription's item: Stripe moved it there from the
     /// subscription in API version 2025-03-31, and every item of a subscription shares its period.
@@ -268,10 +349,10 @@ public class StripeSubscriptionApiClient(
             subscription.CustomerId,
             StripeSubscriptionStatus.From(subscription.Status),
             subscription.Status,
-            item?.Price?.LookupKey,
+            StripePriceKey.Of(item?.Price),
             item is null ? null : new DateTimeOffset(DateTime.SpecifyKind(item.CurrentPeriodEnd, DateTimeKind.Utc)),
             subscription.CancelAtPeriodEnd,
             subscription.Metadata ?? new Dictionary<string, string>(),
-            [.. subscription.Items?.Data?.Select(e => new PaymentSubscriptionItemDTO(e.Price?.LookupKey, e.Quantity)) ?? []]);
+            [.. subscription.Items?.Data?.Select(e => new PaymentSubscriptionItemDTO(StripePriceKey.Of(e.Price), e.Quantity)) ?? []]);
     }
 }
